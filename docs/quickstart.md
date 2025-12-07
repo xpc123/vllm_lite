@@ -72,9 +72,19 @@ Step 26: Batch = [Req3, Req4, Req5]
 
 ## 📖 详细文档
 
-- [架构设计](docs/architecture.md) - 理解系统设计
-- [PagedAttention详解](docs/paged_attention.md) - 深入内存管理
-- [Continuous Batching详解](docs/continuous_batching.md) - 理解动态批处理
+- [架构设计](architecture.md) - 理解系统设计
+- [PagedAttention详解](paged_attention.md) - 深入内存管理
+- [Continuous Batching详解](continuous_batching.md) - 理解动态批处理
+
+## 🎓 教程系统
+
+项目包含完整的教程系统 (`tutorials/` 目录)：
+
+1. **PyTorch 基础**: `01_pytorch_tensors.py`, `02_autograd.py`
+2. **Attention 机制**: `03_attention_mechanism.py`
+3. **GPU 编程**: `04_cuda_basics.py`, `05_triton_intro.py`
+4. **vLLM 核心**: `06_triton_paged_attention.py` - `09_continuous_batching.py`
+5. **调试工具**: `10_visualization_tools.py`
 
 ## 💡 代码示例
 

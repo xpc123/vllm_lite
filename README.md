@@ -305,18 +305,94 @@ visualize_memory(block_manager)
 vllm_lite/
 ├── src/vllm_lite/          # 核心源代码
 │   ├── attention/          # PagedAttention 实现
-│   ├── core/              # 推理引擎核心
-│   ├── sampling/          # 采样策略
-│   └── worker/            # 模型运行器
+│   │   ├── paged_attention.py   # PagedAttention kernel (PyTorch + Triton)
+│   │   ├── block_manager.py     # 内存块管理器
+│   │   └── kv_cache.py          # KV Cache 管理
+│   ├── core/               # 推理引擎核心
+│   │   ├── llm_engine.py        # 原版推理引擎
+│   │   ├── llm_engine_lite.py   # 简化推理引擎
+│   │   ├── scheduler.py         # 请求调度器
+│   │   └── sequence.py          # 序列管理
+│   ├── sampling/           # 采样策略
+│   │   ├── sampler.py           # 采样器
+│   │   └── params.py            # 采样参数
+│   ├── debug/              # 调试工具 (新增)
+│   │   └── __init__.py          # 可视化和性能分析
+│   └── worker/             # 模型运行器
+├── tutorials/              # 教程 (新增)
+│   ├── 01_pytorch_tensors.py    # PyTorch 基础
+│   ├── 02_autograd.py           # 自动求导
+│   ├── 03_attention_mechanism.py # 注意力机制
+│   ├── 04_cuda_basics.py        # CUDA 基础
+│   ├── 05_triton_intro.py       # Triton 入门
+│   ├── 06_triton_paged_attention.py  # PagedAttention Triton
+│   ├── 07_kv_cache.py           # KV Cache 原理
+│   ├── 08_complete_inference.py # 完整推理流程
+│   ├── 09_continuous_batching.py # Continuous Batching
+│   └── 10_visualization_tools.py # 可视化工具
 ├── docs/                   # 技术文档
-├── examples/              # 示例脚本
-├── tests/                 # 单元测试
-├── README.md              # 项目说明
-├── requirements.txt       # 依赖列表
-└── setup.py              # 安装配置
+├── examples/               # 示例脚本
+│   ├── basic_inference.py       # 基础推理
+│   ├── streaming_inference.py   # 流式生成
+│   └── educational_demo.py      # 教学演示 (新增)
+├── tests/                  # 单元测试
+├── README.md               # 项目说明
+├── requirements.txt        # 依赖列表
+└── setup.py               # 安装配置
 ```
 
 详细结构说明请参考 [docs/architecture.md](docs/architecture.md)
+
+## 📚 教程系统
+
+vLLM Lite 提供完整的教程系统，帮助您系统性地学习：
+
+### 快速开始教程
+
+```bash
+# 运行教学演示
+python examples/educational_demo.py
+
+# 运行单个教程
+python tutorials/07_kv_cache.py
+```
+
+### 教程目录
+
+| 阶段 | 教程 | 内容 |
+|------|------|------|
+| PyTorch 基础 | 01-03 | Tensor、Autograd、Attention |
+| GPU 编程 | 04-06 | CUDA、Triton、PagedAttention Kernel |
+| vLLM 核心 | 07-10 | KV Cache、推理流程、Batching、调试 |
+
+详见 [tutorials/README.md](tutorials/README.md)
+
+## 🔧 调试工具
+
+内置可视化和调试工具，帮助理解内部工作：
+
+```python
+from vllm_lite.debug import VLLMDebugger
+
+# 创建调试器
+debugger = VLLMDebugger(
+    num_layers=32,
+    num_blocks=1000,
+    block_size=16,
+)
+
+# 模拟分配
+debugger.block_viz.allocate(seq_id=1, num_tokens=100)
+
+# 获取完整报告
+print(debugger.full_report())
+```
+
+功能包括：
+- 📊 KV Cache 使用情况可视化
+- 🗂️ Block 分配状态追踪
+- 📋 调度队列状态
+- ⚡ 性能分析报告
 
 ## 🤝 贡献
 

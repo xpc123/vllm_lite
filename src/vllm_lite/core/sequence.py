@@ -249,16 +249,18 @@ class SequenceOutput:
     
     Attributes:
         seq_id: 序列ID
-        prompt: 输入文本
-        text: 生成的文本
-        token_ids: 生成的token IDs
+        text: 生成的文本 (可选，用于最终输出)
+        token_ids: 生成的token IDs (可选)
+        token_id: 单个采样的token ID (用于 sampler 输出)
+        logprob: 该 token 的对数概率
         cumulative_logprob: 累积对数概率(可选)
         finish_reason: 完成原因
     """
     seq_id: int
-    prompt: str
-    text: str
-    token_ids: List[int]
+    text: str = ""
+    token_ids: Optional[List[int]] = None
+    token_id: Optional[int] = None  # 用于 sampler 输出
+    logprob: Optional[float] = None
     cumulative_logprob: Optional[float] = None
     finish_reason: Optional[str] = None
 

@@ -218,6 +218,8 @@ class BlockSpaceManager:
             num_cpu_blocks: CPU物理块数量(用于swap)
         """
         self.block_size = block_size
+        self._num_gpu_blocks = num_gpu_blocks
+        self._num_cpu_blocks = num_cpu_blocks
         
         # 创建 GPU 和 CPU 分配器
         self.gpu_allocator = BlockAllocator(
@@ -237,6 +239,20 @@ class BlockSpaceManager:
         
         # 序列ID -> 块表
         self.block_tables: Dict[int, BlockTable] = {}
+    
+    @property
+    def num_gpu_blocks(self) -> int:
+        """返回 GPU 块总数。"""
+        return self._num_gpu_blocks
+    
+    @property
+    def num_cpu_blocks(self) -> int:
+        """返回 CPU 块总数。"""
+        return self._num_cpu_blocks
+    
+    def get_num_free_gpu_blocks(self) -> int:
+        """返回空闲 GPU 块数量。"""
+        return self.gpu_allocator.get_num_free_blocks()
     
     def can_allocate(self, seq_group: "SequenceGroup") -> bool:  # type: ignore
         """检查是否能为序列组分配块。
@@ -387,3 +403,7 @@ class BlockSpaceManager:
         if self.cpu_allocator is None:
             return 0
         return self.cpu_allocator.get_num_free_blocks()
+
+
+# 别名，保持与旧代码兼容
+BlockManager = BlockSpaceManager

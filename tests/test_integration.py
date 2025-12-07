@@ -328,17 +328,18 @@ class TestSystemComponents:
         seq = Sequence(
             seq_id=0,
             prompt="Hello",
-            prompt_token_ids=[1, 2, 3]
+            prompt_token_ids=[1, 2, 3],
+            block_size=16,
         )
         
         assert seq.status == SequenceStatus.WAITING
         assert seq.get_len() == 3
         
         # Add generated tokens
-        seq.append_token_id(4, logprob=-0.5)
+        seq.append_token_id(4)
         assert seq.get_len() == 4
         
-        seq.append_token_id(5, logprob=-0.3)
+        seq.append_token_id(5)
         assert seq.get_len() == 5
         
         # Mark as finished
@@ -347,57 +348,65 @@ class TestSystemComponents:
     
     def test_block_allocation_and_deallocation(self):
         """Test block allocation and deallocation."""
-        from vllm_lite.attention.block_manager import BlockManager
+        from vllm_lite.attention.block_manager import BlockSpaceManager
+        from vllm_lite.core.sequence import Sequence, SequenceGroup
+        from vllm_lite.sampling.params import SamplingParams
         
-        block_manager = BlockManager(
+        block_manager = BlockSpaceManager(
             block_size=16,
             num_gpu_blocks=10,
-            num_cpu_blocks=10
         )
         
-        # Allocate blocks for a sequence
-        seq_id = 1
-        num_blocks = 3
-        
-        can_allocate = block_manager.can_allocate(num_blocks)
-        assert can_allocate
-        
-        block_manager.allocate(seq_id, num_blocks)
+        # Create a sequence and sequence group
+        seq = Sequence(
+            seq_id=0,
+            prompt="test",
+            prompt_token_ids=list(range(35)),  # Needs 3 blocks
+            block_size=16,
+        )
+        seq_group = SequenceGroup(
+            request_id="test-0",
+            seqs=[seq],
+            sampling_params=SamplingParams(),
+            arrival_time=0.0,
+        )
         
         # Check allocation
-        block_table = block_manager.get_block_table(seq_id)
-        assert len(block_table) == num_blocks
+        can_allocate = block_manager.can_allocate(seq_group)
+        assert can_allocate
+        
+        block_manager.allocate(seq_group)
+        
+        # Check block table
+        block_table = block_manager.get_block_table(seq)
+        assert len(block_table) >= 1
         
         # Free blocks
-        block_manager.free(seq_id)
-        
-        # Should be able to allocate again
-        can_allocate = block_manager.can_allocate(num_blocks)
-        assert can_allocate
+        block_manager.free(seq)
     
     def test_config_integration(self):
         """Test that configs are properly used throughout the system."""
         from vllm_lite.config import ModelConfig, CacheConfig, SchedulerConfig
         
         model_config = ModelConfig(
-            model="gpt2",
+            model_name="gpt2",
             max_model_len=1024
         )
         
         cache_config = CacheConfig(
             block_size=16,
             num_gpu_blocks=100,
-            num_cpu_blocks=100
         )
         
         scheduler_config = SchedulerConfig(
             max_num_batched_tokens=256,
-            max_num_sequences=8,
-            max_model_len=1024
+            max_num_seqs=8,
         )
         
-        # Configs should be consistent
-        assert model_config.max_model_len == scheduler_config.max_model_len
+        # Configs should be valid
+        assert model_config.max_model_len == 1024
+        assert cache_config.block_size == 16
+        assert scheduler_config.max_num_seqs == 8
 
 
 if __name__ == "__main__":

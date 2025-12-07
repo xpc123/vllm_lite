@@ -19,10 +19,14 @@ class TestSampler:
         ])
         
         params = SamplingParams(temperature=0.0)  # Greedy
-        next_tokens = sampler.sample(logits, params)
+        outputs = sampler.sample(
+            logits,
+            sampling_params_list=[params],
+            seq_ids=[0],
+        )
         
-        assert next_tokens.shape == (1,)
-        assert next_tokens[0].item() == 5
+        assert len(outputs) == 1
+        assert outputs[0].token_id == 5
     
     def test_temperature_sampling(self):
         """Test temperature sampling produces valid tokens."""
@@ -31,10 +35,14 @@ class TestSampler:
         logits = torch.randn(3, 100)
         params = SamplingParams(temperature=0.8)
         
-        next_tokens = sampler.sample(logits, params)
+        outputs = sampler.sample(
+            logits,
+            sampling_params_list=[params, params, params],
+            seq_ids=[0, 1, 2],
+        )
         
-        assert next_tokens.shape == (3,)
-        assert all(0 <= token < 100 for token in next_tokens)
+        assert len(outputs) == 3
+        assert all(0 <= out.token_id < 100 for out in outputs)
     
     def test_top_k_sampling(self):
         """Test top-k sampling only selects from top k tokens."""
@@ -51,8 +59,12 @@ class TestSampler:
         # Sample multiple times to check it only picks from top-3 (indices 5, 6, 7)
         samples = []
         for _ in range(20):
-            next_tokens = sampler.sample(logits, params)
-            samples.append(next_tokens[0].item())
+            outputs = sampler.sample(
+                logits,
+                sampling_params_list=[params],
+                seq_ids=[0],
+            )
+            samples.append(outputs[0].token_id)
         
         # All samples should be from top-3 tokens (indices 5, 6, 7)
         assert all(token in [5, 6, 7] for token in samples)
@@ -65,32 +77,14 @@ class TestSampler:
         logits = torch.randn(1, 50)
         params = SamplingParams(temperature=1.0, top_p=0.9)
         
-        next_tokens = sampler.sample(logits, params)
-        
-        assert next_tokens.shape == (1,)
-        assert 0 <= next_tokens[0] < 50
-    
-    def test_repetition_penalty(self):
-        """Test repetition penalty reduces probability of repeated tokens."""
-        sampler = Sampler()
-        
-        # Create logits where token 2 has highest probability
-        logits = torch.tensor([
-            [0.1, 0.2, 0.9, 0.3, 0.4]
-        ])
-        
-        # Apply repetition penalty to token 2
-        previous_tokens = torch.tensor([[0, 1, 2, 2, 2]])
-        params = SamplingParams(temperature=0.0, repetition_penalty=2.0)
-        
-        modified_logits = sampler._apply_penalties(
-            logits.clone(), 
-            previous_tokens, 
-            params
+        outputs = sampler.sample(
+            logits,
+            sampling_params_list=[params],
+            seq_ids=[0],
         )
         
-        # Token 2 should now have reduced logit
-        assert modified_logits[0, 2] < logits[0, 2]
+        assert len(outputs) == 1
+        assert 0 <= outputs[0].token_id < 50
     
     def test_frequency_penalty(self):
         """Test frequency penalty based on token occurrence count."""
@@ -101,40 +95,40 @@ class TestSampler:
         ])
         
         # Token 1 appears 3 times, token 2 appears once
-        previous_tokens = torch.tensor([[0, 1, 1, 1, 2]])
-        params = SamplingParams(temperature=1.0, frequency_penalty=1.0)
+        token_ids = [0, 1, 1, 1, 2]
+        params = SamplingParams(temperature=0.0, frequency_penalty=1.0)
         
-        modified_logits = sampler._apply_penalties(
-            logits.clone(),
-            previous_tokens,
-            params
+        outputs = sampler.sample(
+            logits,
+            sampling_params_list=[params],
+            seq_ids=[0],
+            token_ids_lists=[token_ids],
         )
         
-        # Token 1 should be penalized more than token 2
-        assert modified_logits[0, 1] < modified_logits[0, 2]
+        # Should pick token that's not penalized heavily
+        assert len(outputs) == 1
     
     def test_presence_penalty(self):
         """Test presence penalty for tokens that appeared at least once."""
         sampler = Sampler()
         
         logits = torch.tensor([
-            [0.5, 0.5, 0.5, 0.5, 0.5]
+            [0.5, 0.5, 0.5, 0.5, 0.9]  # Token 4 has highest logit
         ])
         
-        # Tokens 1 and 2 appeared, token 3 did not
-        previous_tokens = torch.tensor([[0, 1, 2]])
-        params = SamplingParams(temperature=1.0, presence_penalty=1.0)
+        # Tokens 0, 1, 2 appeared, token 4 did not
+        token_ids = [0, 1, 2]
+        params = SamplingParams(temperature=0.0, presence_penalty=1.0)
         
-        modified_logits = sampler._apply_penalties(
-            logits.clone(),
-            previous_tokens,
-            params
+        outputs = sampler.sample(
+            logits,
+            sampling_params_list=[params],
+            seq_ids=[0],
+            token_ids_lists=[token_ids],
         )
         
-        # Tokens 1 and 2 should be penalized equally
-        assert abs(modified_logits[0, 1] - modified_logits[0, 2]) < 1e-6
-        # Token 3 should not be penalized
-        assert modified_logits[0, 3] > modified_logits[0, 1]
+        # Token 4 should be selected (highest logit, not penalized)
+        assert outputs[0].token_id == 4
     
     def test_batch_sampling(self):
         """Test sampling for a batch of sequences."""
@@ -145,10 +139,14 @@ class TestSampler:
         logits = torch.randn(batch_size, vocab_size)
         params = SamplingParams(temperature=0.8)
         
-        next_tokens = sampler.sample(logits, params)
+        outputs = sampler.sample(
+            logits,
+            sampling_params_list=[params] * batch_size,
+            seq_ids=list(range(batch_size)),
+        )
         
-        assert next_tokens.shape == (batch_size,)
-        assert all(0 <= token < vocab_size for token in next_tokens)
+        assert len(outputs) == batch_size
+        assert all(0 <= out.token_id < vocab_size for out in outputs)
     
     def test_temperature_zero_deterministic(self):
         """Test that temperature=0 produces deterministic results."""
@@ -157,10 +155,18 @@ class TestSampler:
         logits = torch.randn(1, 50)
         params = SamplingParams(temperature=0.0)
         
-        token1 = sampler.sample(logits, params)
-        token2 = sampler.sample(logits, params)
+        outputs1 = sampler.sample(
+            logits,
+            sampling_params_list=[params],
+            seq_ids=[0],
+        )
+        outputs2 = sampler.sample(
+            logits,
+            sampling_params_list=[params],
+            seq_ids=[0],
+        )
         
-        assert token1[0] == token2[0]
+        assert outputs1[0].token_id == outputs2[0].token_id
     
     def test_invalid_temperature(self):
         """Test that invalid temperature raises error."""

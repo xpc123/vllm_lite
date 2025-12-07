@@ -34,8 +34,26 @@
    - architecture.md → paged_attention.md → continuous_batching.md
 
 3. **实践学习**：
-   - 阅读 examples/ 目录下的示例代码
-   - 运行 tests/ 目录下的单元测试
+   - 运行 `tutorials/` 目录下的教程（推荐！）
+   - 阅读 `examples/` 目录下的示例代码
+   - 运行 `tests/` 目录下的单元测试
+
+## 🎓 教程系统
+
+`tutorials/` 目录包含完整的可执行教程：
+
+| 编号 | 文件名 | 主题 |
+|------|--------|------|
+| 01 | `01_pytorch_tensors.py` | PyTorch Tensor 基础 |
+| 02 | `02_autograd.py` | 自动求导机制 |
+| 03 | `03_attention_mechanism.py` | 注意力机制实现 |
+| 04 | `04_cuda_basics.py` | CUDA 编程基础 |
+| 05 | `05_triton_intro.py` | Triton 入门 |
+| 06 | `06_triton_paged_attention.py` | Triton PagedAttention |
+| 07 | `07_kv_cache.py` | KV Cache 管理 |
+| 08 | `08_complete_inference.py` | 完整推理流程 |
+| 09 | `09_continuous_batching.py` | Continuous Batching |
+| 10 | `10_visualization_tools.py` | 可视化调试工具 |
 
 ## 🎯 文档维护原则
 
@@ -54,4 +72,4 @@
 
 ---
 
-最后更新：2025-12-03
+最后更新：2025-12-07

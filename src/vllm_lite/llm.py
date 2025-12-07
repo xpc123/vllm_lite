@@ -5,6 +5,7 @@ LLM 主接口
 """
 from typing import List, Union, Optional, Iterator
 import time
+import logging
 
 from vllm_lite.config import (
     ModelConfig,
@@ -17,6 +18,8 @@ from vllm_lite.core.sequence import (
     RequestOutput,
     SequenceOutput,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class LLM:
@@ -53,7 +56,9 @@ class LLM:
         max_model_len: Optional[int] = None,
         block_size: int = 16,
         gpu_memory_utilization: float = 0.9,
+        max_num_seqs: int = 256,
         trust_remote_code: bool = False,
+        device: str = "auto",
     ):
         """初始化 LLM。
         
@@ -63,7 +68,9 @@ class LLM:
             max_model_len: 最大序列长度(默认从模型配置读取)
             block_size: PagedAttention 块大小
             gpu_memory_utilization: GPU 内存使用率 (0.0-1.0)
+            max_num_seqs: 最大并发序列数
             trust_remote_code: 是否信任远程代码
+            device: 设备类型 ("auto", "cuda", "cpu")
             
         Example:
             >>> llm = LLM(
@@ -73,12 +80,15 @@ class LLM:
             ...     block_size=16
             ... )
         """
-        # TODO: 实际实现需要加载模型和初始化引擎
-        # 这里提供一个框架
-        
         self.model_name = model
         
-        # 配置
+        # 设备配置
+        if device == "auto":
+            device = "cuda" if self._is_cuda_available() else "cpu"
+        
+        self.device_config = DeviceConfig(device=device)
+        
+        # 模型配置
         self.model_config = ModelConfig(
             model_name=model,
             dtype=dtype,
@@ -86,23 +96,46 @@ class LLM:
             trust_remote_code=trust_remote_code,
         )
         
+        # 缓存配置
         self.cache_config = CacheConfig(
             block_size=block_size,
+            gpu_memory_utilization=gpu_memory_utilization,
         )
         
-        self.scheduler_config = SchedulerConfig()
-        self.device_config = DeviceConfig()
+        # 调度器配置
+        self.scheduler_config = SchedulerConfig(
+            max_num_seqs=max_num_seqs,
+        )
         
-        # TODO: 初始化推理引擎
-        # self.llm_engine = LLMEngine(
-        #     model_config=self.model_config,
-        #     cache_config=self.cache_config,
-        #     scheduler_config=self.scheduler_config,
-        # )
+        # 初始化引擎和 tokenizer
+        self._init_engine()
         
-        print(f"✓ Initialized vLLM Lite with model: {model}")
-        print(f"  - dtype: {dtype}")
-        print(f"  - block_size: {block_size}")
+        logger.info(f"✓ Initialized vLLM Lite with model: {model}")
+        logger.info(f"  - dtype: {dtype}")
+        logger.info(f"  - device: {self.device_config.device_str}")
+        logger.info(f"  - block_size: {block_size}")
+    
+    def _is_cuda_available(self) -> bool:
+        """检查 CUDA 是否可用"""
+        try:
+            import torch
+            return torch.cuda.is_available()
+        except Exception:
+            return False
+    
+    def _init_engine(self):
+        """初始化推理引擎"""
+        # 延迟导入避免循环依赖
+        from vllm_lite.core.llm_engine import LLMEngineLite
+        
+        self.llm_engine = LLMEngineLite(
+            model_config=self.model_config,
+            cache_config=self.cache_config,
+            scheduler_config=self.scheduler_config,
+            device_config=self.device_config,
+        )
+        
+        self.tokenizer = self.llm_engine.tokenizer
     
     def generate(
         self,
@@ -134,30 +167,21 @@ class LLM:
         if sampling_params is None:
             sampling_params = SamplingParams()
         
-        # TODO: 实际实现
-        # 这里提供一个占位符实现
-        outputs = []
+        # 添加所有请求
         for i, prompt in enumerate(prompts):
-            # 模拟生成
-            generated_text = f" [Generated text for: {prompt}]"
-            token_ids = list(range(sampling_params.max_tokens))
-            
-            output = RequestOutput(
-                request_id=f"req-{i}",
+            self.llm_engine.add_request(
                 prompt=prompt,
-                outputs=[
-                    SequenceOutput(
-                        seq_id=i,
-                        prompt=prompt,
-                        text=generated_text,
-                        token_ids=token_ids,
-                        cumulative_logprob=None,
-                        finish_reason="length",
-                    )
-                ],
-                finished=True,
+                sampling_params=sampling_params,
+                request_id=f"req-{i}-{time.time()}"
             )
-            outputs.append(output)
+        
+        # 运行直到所有请求完成
+        outputs = []
+        while self.llm_engine.has_unfinished_requests():
+            step_outputs = self.llm_engine.step()
+            for output in step_outputs:
+                if output.finished:
+                    outputs.append(output)
         
         return outputs
     
@@ -188,47 +212,29 @@ class LLM:
         if sampling_params is None:
             sampling_params = SamplingParams()
         
-        # TODO: 实际实现
-        # 这里提供一个占位符实现
-        generated_text = ""
-        for i in range(sampling_params.max_tokens):
-            # 模拟逐token生成
-            generated_text += f" token{i}"
-            
-            yield RequestOutput(
-                request_id="stream-0",
-                prompt=prompt,
-                outputs=[
-                    SequenceOutput(
-                        seq_id=0,
-                        prompt=prompt,
-                        text=generated_text,
-                        token_ids=list(range(i + 1)),
-                        cumulative_logprob=None,
-                        finish_reason=None,
-                    )
-                ],
-                finished=False,
-            )
-            
-            time.sleep(0.05)  # 模拟生成延迟
-        
-        # 最后一次输出标记完成
-        yield RequestOutput(
-            request_id="stream-0",
+        request_id = f"stream-{time.time()}"
+        self.llm_engine.add_request(
             prompt=prompt,
-            outputs=[
-                SequenceOutput(
-                    seq_id=0,
-                    prompt=prompt,
-                    text=generated_text,
-                    token_ids=list(range(sampling_params.max_tokens)),
-                    cumulative_logprob=None,
-                    finish_reason="length",
-                )
-            ],
-            finished=True,
+            sampling_params=sampling_params,
+            request_id=request_id,
         )
+        
+        # 逐步生成并返回
+        while self.llm_engine.has_unfinished_requests():
+            step_outputs = self.llm_engine.step()
+            for output in step_outputs:
+                if output.request_id == request_id:
+                    yield output
+                    if output.finished:
+                        return
+    
+    def encode(self, text: str) -> List[int]:
+        """将文本编码为 token IDs"""
+        return self.tokenizer.encode(text)
+    
+    def decode(self, token_ids: List[int]) -> str:
+        """将 token IDs 解码为文本"""
+        return self.tokenizer.decode(token_ids)
 
 
 # 便捷函数

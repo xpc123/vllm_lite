@@ -99,7 +99,7 @@ class Scheduler:
             for seq_group in queue:
                 if seq_group.request_id == request_id:
                     # Free blocks
-                    for seq in seq_group.get_sequences():
+                    for seq in seq_group.get_seqs():
                         self.block_manager.free(seq)
                     # Remove from queue
                     queue.remove(seq_group)
@@ -179,7 +179,7 @@ class Scheduler:
         for seq_group in running_queue:
             # Check if any sequence in the group is finished
             all_finished = all(
-                seq.is_finished() for seq in seq_group.get_sequences()
+                seq.is_finished() for seq in seq_group.get_seqs()
             )
             
             if all_finished:
@@ -190,7 +190,7 @@ class Scheduler:
             
             # Check if we can allocate blocks for the next token
             can_allocate = True
-            for seq in seq_group.get_sequences():
+            for seq in seq_group.get_seqs():
                 if seq.is_finished():
                     continue
                 if not self.block_manager.can_allocate(seq):
@@ -202,7 +202,7 @@ class Scheduler:
                 continue
             
             # Allocate blocks for the next token
-            for seq in seq_group.get_sequences():
+            for seq in seq_group.get_seqs():
                 if not seq.is_finished():
                     self.block_manager.allocate(seq)
             
@@ -237,7 +237,7 @@ class Scheduler:
         for seq_group in swapped_queue:
             # Check if we can swap in (enough GPU memory)
             can_swap_in = True
-            for seq in seq_group.get_sequences():
+            for seq in seq_group.get_seqs():
                 if not self.block_manager.can_swap_in(seq):
                     can_swap_in = False
                     break
@@ -247,7 +247,7 @@ class Scheduler:
                 continue
             
             # Swap in the sequence group
-            for seq in seq_group.get_sequences():
+            for seq in seq_group.get_seqs():
                 mapping = self.block_manager.swap_in(seq)
                 blocks_to_swap_in.update(mapping)
             
@@ -278,13 +278,7 @@ class Scheduler:
         
         for seq_group in waiting_queue:
             # Check if we have enough memory for prefill
-            can_allocate = True
-            for seq in seq_group.get_sequences():
-                if not self.block_manager.can_allocate(seq):
-                    can_allocate = False
-                    break
-            
-            if not can_allocate:
+            if not self.block_manager.can_allocate(seq_group):
                 # Not enough memory, stop scheduling new requests
                 break
             
@@ -293,8 +287,7 @@ class Scheduler:
                 break
             
             # Allocate blocks for the prompt
-            for seq in seq_group.get_sequences():
-                self.block_manager.allocate(seq)
+            self.block_manager.allocate(seq_group)
             
             self.waiting.remove(seq_group)
             self.running.append(seq_group)
@@ -343,7 +336,7 @@ class Scheduler:
         for seq_group in unscheduled_running:
             # Check if we can swap out (enough CPU memory)
             can_swap_out = True
-            for seq in seq_group.get_sequences():
+            for seq in seq_group.get_seqs():
                 if not self.block_manager.can_swap_out(seq):
                     can_swap_out = False
                     break
@@ -352,7 +345,7 @@ class Scheduler:
                 continue
             
             # Swap out the sequence group
-            for seq in seq_group.get_sequences():
+            for seq in seq_group.get_seqs():
                 mapping = self.block_manager.swap_out(seq)
                 blocks_to_swap_out.update(mapping)
             
@@ -366,7 +359,7 @@ class Scheduler:
         Args:
             seq_group: Sequence group to free
         """
-        for seq in seq_group.get_sequences():
+        for seq in seq_group.get_seqs():
             self.block_manager.free(seq)
     
     def free_finished_sequence_groups(self) -> None:
